@@ -1,0 +1,2016 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local function getCam()
+	return workspace.CurrentCamera
+end
+
+local IMAGE_ASSET_ID = "rbxassetid://0"
+local HUB_TITLE = "JACKIE NS-K56"
+local SAVE_FILE_NAME = "JACKIE_NS_K56_Config.json"
+
+local function randomName(prefix)
+	return prefix .. "_" .. tostring(math.random(100000, 999999))
+end
+
+local function normalizeAssetId(raw)
+	if type(raw) ~= "string" then return "" end
+	local trimmed = string.match(raw, "^%s*(.-)%s*$")
+	if trimmed == "" or trimmed == "rbxassetid://0" or trimmed == "0" then
+		return ""
+	end
+	if string.match(trimmed, "^%d+$") then
+		return "rbxassetid://" .. trimmed
+	end
+	if string.find(trimmed, "rbxassetid://", 1, true) then
+		return trimmed
+	end
+	return ""
+end
+
+local function applyImageToTarget(imgObj)
+	if imgObj and (imgObj:IsA("ImageLabel") or imgObj:IsA("ImageButton")) then
+		local validId = normalizeAssetId(IMAGE_ASSET_ID)
+		if validId ~= "" then
+			imgObj.Image = validId
+			imgObj.Visible = true
+		else
+			imgObj.Image = ""
+			imgObj.Visible = false
+		end
+	end
+end
+
+local Hub = rawget(_G, "Hub")
+if type(Hub) ~= "table" then
+	Hub = {}
+	pcall(function()
+		_G.Hub = Hub
+	end)
+end
+Hub.Name = HUB_TITLE
+
+local Config = rawget(_G, "Config")
+if type(Config) ~= "table" then
+	local foundConfig = workspace:FindFirstChild("Config") or game:GetService("ReplicatedStorage"):FindFirstChild("Config")
+	if foundConfig and foundConfig:IsA("ModuleScript") then
+		pcall(function()
+			Config = require(foundConfig)
+		end)
+	end
+end
+
+if Config then
+	Hub.Orig = {
+		DASH_SPEED = Config.DASH_SPEED,
+		DASH_TIME = Config.DASH_TIME,
+		AIR_DASH_SPEED = Config.AIR_DASH_SPEED,
+		AIR_DASH_TIME = Config.AIR_DASH_TIME,
+		CATCH_ASSIST_RANGE = Config.CATCH_ASSIST_RANGE,
+	}
+end
+
+local function resolveGuiParent()
+	if player then
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if pg then return pg end
+		local ok, waited = pcall(function()
+			return player:WaitForChild("PlayerGui", 6)
+		end)
+		if ok and waited then return waited end
+	end
+	local cgOk, cg = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if cgOk and cg then return cg end
+	return nil
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = randomName("PanelUI")
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 9999
+local guiParent = resolveGuiParent()
+if guiParent then
+	screenGui.Parent = guiParent
+end
+
+local FULL_SIZE = UDim2.new(0, 294, 0, 365)
+local CIRCLE_SIZE = UDim2.new(0, 56, 0, 56)
+local DEFAULT_MAIN_POS = UDim2.new(0.03, 0, 0.16, 0)
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = FULL_SIZE
+mainFrame.Position = DEFAULT_MAIN_POS
+mainFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Active = true
+mainFrame.Visible = true
+mainFrame.ZIndex = 20
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(220, 40, 40)
+mainStroke.Thickness = 2
+mainStroke.Parent = mainFrame
+
+local titleHeader = Instance.new("Frame")
+titleHeader.Size = UDim2.new(1, 0, 0, 34)
+titleHeader.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+titleHeader.BorderSizePixel = 0
+titleHeader.ZIndex = 21
+titleHeader.Parent = mainFrame
+
+local titleAvatar = Instance.new("ImageLabel")
+titleAvatar.Size = UDim2.new(0, 22, 0, 22)
+titleAvatar.Position = UDim2.new(0, 8, 0, 6)
+titleAvatar.BackgroundColor3 = Color3.fromRGB(45, 12, 12)
+titleAvatar.BorderSizePixel = 0
+titleAvatar.ScaleType = Enum.ScaleType.Crop
+titleAvatar.ZIndex = 22
+titleAvatar.Parent = titleHeader
+Instance.new("UICorner", titleAvatar).CornerRadius = UDim.new(1, 0)
+applyImageToTarget(titleAvatar)
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, -72, 1, 0)
+titleText.Position = UDim2.new(0, 36, 0, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = HUB_TITLE .. " • พร้อม"
+titleText.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Font = Enum.Font.GothamBold
+titleText.TextSize = 13
+titleText.ZIndex = 22
+titleText.Parent = titleHeader
+
+local dragHandleBtn = Instance.new("TextButton")
+dragHandleBtn.Size = UDim2.new(1, -40, 1, 0)
+dragHandleBtn.Position = UDim2.new(0, 0, 0, 0)
+dragHandleBtn.BackgroundTransparency = 1
+dragHandleBtn.Text = ""
+dragHandleBtn.AutoButtonColor = false
+dragHandleBtn.Active = true
+dragHandleBtn.ZIndex = 23
+dragHandleBtn.Parent = titleHeader
+
+local collapseBtn = Instance.new("TextButton")
+collapseBtn.Size = UDim2.new(0, 26, 0, 24)
+collapseBtn.Position = UDim2.new(1, -31, 0, 5)
+collapseBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+collapseBtn.Text = "-"
+collapseBtn.TextColor3 = Color3.new(1, 1, 1)
+collapseBtn.Font = Enum.Font.GothamBold
+collapseBtn.TextSize = 16
+collapseBtn.ZIndex = 24
+collapseBtn.Parent = titleHeader
+Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 6)
+
+local menuScroll = Instance.new("ScrollingFrame")
+menuScroll.Name = randomName("MenuScroll")
+menuScroll.Size = UDim2.new(1, -6, 1, -40)
+menuScroll.Position = UDim2.new(0, 3, 0, 37)
+menuScroll.BackgroundTransparency = 1
+menuScroll.BorderSizePixel = 0
+menuScroll.ScrollBarThickness = 4
+menuScroll.ScrollBarImageColor3 = Color3.fromRGB(220, 45, 45)
+menuScroll.CanvasSize = UDim2.new(0, 0, 0, 980)
+menuScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+menuScroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+menuScroll.Active = true
+menuScroll.ZIndex = 21
+menuScroll.Parent = mainFrame
+
+local circleToggleBtn = Instance.new("TextButton")
+circleToggleBtn.Name = randomName("CirclePanel")
+circleToggleBtn.Size = UDim2.new(1, 0, 1, 0)
+circleToggleBtn.Position = UDim2.new(0, 0, 0, 0)
+circleToggleBtn.BackgroundColor3 = Color3.fromRGB(24, 12, 12)
+circleToggleBtn.Text = ""
+circleToggleBtn.AutoButtonColor = false
+circleToggleBtn.Visible = false
+circleToggleBtn.Active = true
+circleToggleBtn.ZIndex = 28
+circleToggleBtn.Parent = mainFrame
+Instance.new("UICorner", circleToggleBtn).CornerRadius = UDim.new(1, 0)
+
+local circleAvatar = Instance.new("ImageLabel")
+circleAvatar.Name = randomName("CircleAvatar")
+circleAvatar.Size = UDim2.new(1, 0, 1, 0)
+circleAvatar.Position = UDim2.new(0, 0, 0, 0)
+circleAvatar.BackgroundTransparency = 1
+circleAvatar.ScaleType = Enum.ScaleType.Crop
+circleAvatar.ZIndex = 29
+circleAvatar.Parent = circleToggleBtn
+Instance.new("UICorner", circleAvatar).CornerRadius = UDim.new(1, 0)
+applyImageToTarget(circleAvatar)
+
+local isCollapsed = false
+local expandedPos = mainFrame.Position
+
+local function setCollapsedState(collapsed)
+	isCollapsed = collapsed
+	if isCollapsed then
+		expandedPos = mainFrame.Position
+		titleHeader.Visible = false
+		menuScroll.Visible = false
+		mainFrame.Size = CIRCLE_SIZE
+		mainCorner.CornerRadius = UDim.new(1, 0)
+		mainStroke.Color = Color3.fromRGB(240, 45, 45)
+		mainStroke.Thickness = 2.5
+		circleToggleBtn.Visible = true
+	else
+		circleToggleBtn.Visible = false
+		titleHeader.Visible = true
+		menuScroll.Visible = true
+		mainFrame.Size = FULL_SIZE
+		mainCorner.CornerRadius = UDim.new(0, 12)
+		mainStroke.Color = Color3.fromRGB(220, 40, 40)
+		mainStroke.Thickness = 2
+		mainFrame.Position = expandedPos
+	end
+end
+
+collapseBtn.MouseButton1Click:Connect(function()
+	setCollapsedState(true)
+end)
+
+local frameDragging = false
+local frameDragInput = nil
+local frameDragStart = nil
+local frameStartPos = nil
+local circleMoved = false
+
+local function beginFrameDrag(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		frameDragging = true
+		frameDragInput = input
+		frameDragStart = input.Position
+		frameStartPos = mainFrame.Position
+		circleMoved = false
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				if input == frameDragInput then
+					frameDragging = false
+					frameDragInput = nil
+					if isCollapsed then
+						expandedPos = mainFrame.Position
+					end
+				end
+			end
+		end)
+	end
+end
+
+dragHandleBtn.InputBegan:Connect(beginFrameDrag)
+circleToggleBtn.InputBegan:Connect(beginFrameDrag)
+
+UserInputService.InputChanged:Connect(function(input)
+	if frameDragging and input == frameDragInput then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - frameDragStart
+			if delta.Magnitude > 6 then
+				circleMoved = true
+			end
+			mainFrame.Position = UDim2.new(
+				frameStartPos.X.Scale,
+				frameStartPos.X.Offset + delta.X,
+				frameStartPos.Y.Scale,
+				frameStartPos.Y.Offset + delta.Y
+			)
+		end
+	end
+end)
+
+circleToggleBtn.MouseButton1Click:Connect(function()
+	if circleMoved then
+		circleMoved = false
+		return
+	end
+	setCollapsedState(false)
+end)
+
+local function createCategoryHeader(yPos, categoryTitle)
+	local header = Instance.new("Frame")
+	header.Size = UDim2.new(1, -18, 0, 22)
+	header.Position = UDim2.new(0, 9, 0, yPos)
+	header.BackgroundColor3 = Color3.fromRGB(42, 14, 14)
+	header.BorderSizePixel = 0
+	header.ZIndex = 22
+	header.Parent = menuScroll
+	Instance.new("UICorner", header).CornerRadius = UDim.new(0, 6)
+
+	local accent = Instance.new("Frame")
+	accent.Size = UDim2.new(0, 4, 1, -6)
+	accent.Position = UDim2.new(0, 4, 0, 3)
+	accent.BackgroundColor3 = Color3.fromRGB(235, 50, 50)
+	accent.BorderSizePixel = 0
+	accent.ZIndex = 23
+	accent.Parent = header
+	Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
+
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.new(0, 16, 0, 16)
+	icon.Position = UDim2.new(0, 12, 0, 3)
+	icon.BackgroundTransparency = 1
+	icon.ScaleType = Enum.ScaleType.Crop
+	icon.ZIndex = 23
+	icon.Parent = header
+	Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
+	applyImageToTarget(icon)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -34, 1, 0)
+	lbl.Position = UDim2.new(0, 30, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = categoryTitle
+	lbl.TextColor3 = Color3.fromRGB(255, 160, 160)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.ZIndex = 23
+	lbl.Parent = header
+end
+
+local function createFeatureWithDetachedOption(yPos, defaultText, hasDetachedToggle, hasKeybind)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -18, 0, 32)
+	row.Position = UDim2.new(0, 9, 0, yPos)
+	row.BackgroundTransparency = 1
+	row.ZIndex = 22
+	row.Parent = menuScroll
+
+	local rightOffset = 0
+	if hasDetachedToggle then rightOffset += 56 end
+	if hasKeybind then rightOffset += 46 end
+	if hasDetachedToggle and hasKeybind then rightOffset += 4 end
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -rightOffset, 1, 0)
+	btn.Position = UDim2.new(0, 0, 0, 0)
+	btn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+	btn.Text = defaultText
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.ZIndex = 23
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+	local fnIcon = Instance.new("ImageLabel")
+	fnIcon.Size = UDim2.new(0, 18, 0, 18)
+	fnIcon.Position = UDim2.new(0, 6, 0.5, -9)
+	fnIcon.BackgroundTransparency = 1
+	fnIcon.ScaleType = Enum.ScaleType.Crop
+	fnIcon.ZIndex = 24
+	fnIcon.Parent = btn
+	Instance.new("UICorner", fnIcon).CornerRadius = UDim.new(1, 0)
+	applyImageToTarget(fnIcon)
+
+	local detachBtn = nil
+	local keybindBtn = nil
+
+	if hasDetachedToggle then
+		detachBtn = Instance.new("TextButton")
+		detachBtn.Size = UDim2.new(0, 56, 1, 0)
+		detachBtn.Position = UDim2.new(1, -rightOffset, 0, 0)
+		detachBtn.BackgroundColor3 = Color3.fromRGB(48, 22, 22)
+		detachBtn.Text = "+ ปุ่ม"
+		detachBtn.TextColor3 = Color3.fromRGB(255, 185, 185)
+		detachBtn.Font = Enum.Font.GothamBold
+		detachBtn.TextSize = 10.5
+		detachBtn.ZIndex = 24
+		detachBtn.Parent = row
+		Instance.new("UICorner", detachBtn).CornerRadius = UDim.new(0, 8)
+		local dStroke = Instance.new("UIStroke", detachBtn)
+		dStroke.Color = Color3.fromRGB(215, 45, 45)
+		dStroke.Thickness = 1.3
+	end
+
+	if hasKeybind then
+		keybindBtn = Instance.new("TextButton")
+		keybindBtn.Size = UDim2.new(0, 46, 1, 0)
+		keybindBtn.Position = UDim2.new(1, -46, 0, 0)
+		keybindBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+		keybindBtn.Text = "[-]"
+		keybindBtn.TextColor3 = Color3.fromRGB(255, 210, 120)
+		keybindBtn.Font = Enum.Font.GothamBold
+		keybindBtn.TextSize = 10.5
+		keybindBtn.ZIndex = 24
+		keybindBtn.Parent = row
+		Instance.new("UICorner", keybindBtn).CornerRadius = UDim.new(0, 8)
+		local kStroke = Instance.new("UIStroke", keybindBtn)
+		kStroke.Color = Color3.fromRGB(220, 140, 40)
+		kStroke.Thickness = 1.2
+	end
+
+	return btn, detachBtn, keybindBtn
+end
+
+local function createEditableAdjustRow(yPos, prefixText, initialDisplayText)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -18, 0, 26)
+	row.Position = UDim2.new(0, 9, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+	row.ZIndex = 22
+	row.Parent = menuScroll
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.new(0, 30, 1, 0)
+	minusBtn.Position = UDim2.new(0, 0, 0, 0)
+	minusBtn.BackgroundColor3 = Color3.fromRGB(55, 25, 25)
+	minusBtn.Text = "-"
+	minusBtn.TextColor3 = Color3.new(1, 1, 1)
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.TextSize = 16
+	minusBtn.ZIndex = 23
+	minusBtn.Parent = row
+	Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 6)
+
+	local prefixLbl = Instance.new("TextLabel")
+	prefixLbl.Size = UDim2.new(1, -112, 1, 0)
+	prefixLbl.Position = UDim2.new(0, 32, 0, 0)
+	prefixLbl.BackgroundTransparency = 1
+	prefixLbl.Text = prefixText
+	prefixLbl.TextColor3 = Color3.fromRGB(235, 235, 235)
+	prefixLbl.TextXAlignment = Enum.TextXAlignment.Left
+	prefixLbl.Font = Enum.Font.GothamBold
+	prefixLbl.TextSize = 11
+	prefixLbl.ZIndex = 23
+	prefixLbl.Parent = row
+
+	local valueBox = Instance.new("TextBox")
+	valueBox.Size = UDim2.new(0, 48, 1, -4)
+	valueBox.Position = UDim2.new(1, -82, 0, 2)
+	valueBox.BackgroundColor3 = Color3.fromRGB(14, 14, 14)
+	valueBox.Text = tostring(initialDisplayText)
+	valueBox.PlaceholderText = "เลข"
+	valueBox.TextColor3 = Color3.fromRGB(255, 110, 110)
+	valueBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+	valueBox.ClearTextOnFocus = true
+	valueBox.Font = Enum.Font.GothamBold
+	valueBox.TextSize = 11.5
+	valueBox.ZIndex = 24
+	valueBox.Parent = row
+	Instance.new("UICorner", valueBox).CornerRadius = UDim.new(0, 5)
+	local boxStroke = Instance.new("UIStroke", valueBox)
+	boxStroke.Color = Color3.fromRGB(140, 30, 30)
+	boxStroke.Thickness = 1
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.new(0, 30, 1, 0)
+	plusBtn.Position = UDim2.new(1, -30, 0, 0)
+	plusBtn.BackgroundColor3 = Color3.fromRGB(170, 35, 35)
+	plusBtn.Text = "+"
+	plusBtn.TextColor3 = Color3.new(1, 1, 1)
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.TextSize = 16
+	plusBtn.ZIndex = 23
+	plusBtn.Parent = row
+	Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 6)
+
+	return minusBtn, valueBox, plusBtn
+end
+
+createCategoryHeader(4, "💾 ตั้งค่า & คีย์บอร์ด (PC)")
+local saveConfigBtn = Instance.new("TextButton")
+saveConfigBtn.Name = randomName("SaveConfigBtn")
+saveConfigBtn.Size = UDim2.new(0.36, -8, 0, 28)
+saveConfigBtn.Position = UDim2.new(0, 9, 0, 30)
+saveConfigBtn.BackgroundColor3 = Color3.fromRGB(175, 35, 35)
+saveConfigBtn.Text = "💾 เซฟตั้งค่า"
+saveConfigBtn.TextColor3 = Color3.new(1, 1, 1)
+saveConfigBtn.Font = Enum.Font.GothamBold
+saveConfigBtn.TextSize = 10.5
+saveConfigBtn.ZIndex = 23
+saveConfigBtn.Parent = menuScroll
+Instance.new("UICorner", saveConfigBtn).CornerRadius = UDim.new(0, 7)
+
+local clearAllKeysBtn = Instance.new("TextButton")
+clearAllKeysBtn.Name = randomName("ClearAllKeysBtn")
+clearAllKeysBtn.Size = UDim2.new(0.32, -6, 0, 28)
+clearAllKeysBtn.Position = UDim2.new(0.36, 1, 0, 30)
+clearAllKeysBtn.BackgroundColor3 = Color3.fromRGB(55, 38, 18)
+clearAllKeysBtn.Text = "⌨️ ล้างปุ่ม"
+clearAllKeysBtn.TextColor3 = Color3.fromRGB(255, 215, 130)
+clearAllKeysBtn.Font = Enum.Font.GothamBold
+clearAllKeysBtn.TextSize = 10.5
+clearAllKeysBtn.ZIndex = 23
+clearAllKeysBtn.Parent = menuScroll
+Instance.new("UICorner", clearAllKeysBtn).CornerRadius = UDim.new(0, 7)
+
+local resetDefaultBtn = Instance.new("TextButton")
+resetDefaultBtn.Name = randomName("ResetDefaultBtn")
+resetDefaultBtn.Size = UDim2.new(0.32, -8, 0, 28)
+resetDefaultBtn.Position = UDim2.new(0.68, 1, 0, 30)
+resetDefaultBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+resetDefaultBtn.Text = "♻️ คืนค่าเดิม"
+resetDefaultBtn.TextColor3 = Color3.fromRGB(255, 175, 175)
+resetDefaultBtn.Font = Enum.Font.GothamBold
+resetDefaultBtn.TextSize = 10.5
+resetDefaultBtn.ZIndex = 23
+resetDefaultBtn.Parent = menuScroll
+Instance.new("UICorner", resetDefaultBtn).CornerRadius = UDim.new(0, 7)
+
+createCategoryHeader(66, "⚡ ความเร็ว & ล็อก")
+local flyBtn, flyDetachBtn, flyKeyBtn = createFeatureWithDetachedOption(92, "✈️ บินเร็ว: ปิด", true, true)
+local flySpeedMinus, flySpeedBox, flySpeedPlus = createEditableAdjustRow(127, "ความเร็วบิน:", 180)
+local speedBtn, speedDetachBtn, speedKeyBtn = createFeatureWithDetachedOption(157, "⚡ วิ่งโคตรเร็ว: ปิด", true, true)
+local speedMinus, speedBox, speedPlus = createEditableAdjustRow(192, "ความเร็ววิ่ง:", 150)
+local autoDashBtn, dashDetachBtn, dashKeyBtn = createFeatureWithDetachedOption(222, "💨 แดชโคตรเร็ว: ปิด", true, true)
+local lockTargetBtn, lockDetachBtn, lockKeyBtn = createFeatureWithDetachedOption(258, "🎯 ล็อกเป้า: ปิด", true, true)
+local fovMinus, fovBox, fovPlus = createEditableAdjustRow(293, "วง FOV:", 140)
+local autoHitMenuBtn, hitDetachBtn, hitKeyBtn = createFeatureWithDetachedOption(323, "⚔️ ตีรัว: ปิด", true, true)
+
+createCategoryHeader(363, "👁️ มอง & ทะลุ")
+local espBtn, espDetachBtn, espKeyBtn = createFeatureWithDetachedOption(389, "👁️ มองกรอบ (ESP): ปิด", true, true)
+local noclipBtn, noclipDetachBtn, noclipKeyBtn = createFeatureWithDetachedOption(425, "👻 ทะลุกำแพง: ปิด", true, true)
+
+createCategoryHeader(465, "🛡️ ความปลอดภัย")
+local antiStatusBtn, antiStatusDetachBtn, antiStatusKeyBtn = createFeatureWithDetachedOption(491, "🔰 กันสถานะ: ปิด", true, true)
+local antiBanBtn, antiBanDetachBtn, antiBanKeyBtn = createFeatureWithDetachedOption(527, "🛡️ กันเตะ/เซฟ: ปิด", true, true)
+
+createCategoryHeader(567, "🔥 ไล่ตีทุกคน (ใกล้สุดก่อน) & เจาะจงเฉพาะ")
+local flyHitAllBtn, flyHitAllDetachBtn, flyHitAllKeyBtn = createFeatureWithDetachedOption(593, "⚔️ ไล่ตีทุกคน: ปิด", true, true)
+local flyHitSelectedBtn, flyHitSelDetachBtn, flyHitSelKeyBtn = createFeatureWithDetachedOption(629, "🎯 เจาะจงเฉพาะ: ปิด", true, true)
+local nearRangeMinus, nearRangeBox, nearRangePlus = createEditableAdjustRow(664, "ระยะสำรอง:", 120)
+local autoFlySpeedMinus, autoFlySpeedBox, autoFlySpeedPlus = createEditableAdjustRow(694, "บินเร็ว/ช้า:", 180)
+local hitRateMinus, hitRateBox, hitRatePlus = createEditableAdjustRow(724, "ดีเลย์ตี(วิ):", "0.15")
+
+local refreshAutoTargetBtn = Instance.new("TextButton")
+refreshAutoTargetBtn.Name = randomName("RefreshAutoTarget")
+refreshAutoTargetBtn.Size = UDim2.new(0.36, -8, 0, 28)
+refreshAutoTargetBtn.Position = UDim2.new(0, 9, 0, 756)
+refreshAutoTargetBtn.BackgroundColor3 = Color3.fromRGB(65, 22, 22)
+refreshAutoTargetBtn.Text = "🔄 รีชื่อ"
+refreshAutoTargetBtn.TextColor3 = Color3.new(1, 1, 1)
+refreshAutoTargetBtn.Font = Enum.Font.GothamBold
+refreshAutoTargetBtn.TextSize = 10.5
+refreshAutoTargetBtn.ZIndex = 23
+refreshAutoTargetBtn.Parent = menuScroll
+Instance.new("UICorner", refreshAutoTargetBtn).CornerRadius = UDim.new(0, 7)
+
+local clearTargetPickBtn = Instance.new("TextButton")
+clearTargetPickBtn.Name = randomName("ClearTargetPick")
+clearTargetPickBtn.Size = UDim2.new(0.32, -6, 0, 28)
+clearTargetPickBtn.Position = UDim2.new(0.36, 1, 0, 756)
+clearTargetPickBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+clearTargetPickBtn.Text = "❌ ยกเลิก"
+clearTargetPickBtn.TextColor3 = Color3.fromRGB(255, 150, 150)
+clearTargetPickBtn.Font = Enum.Font.GothamBold
+clearTargetPickBtn.TextSize = 10.5
+clearTargetPickBtn.ZIndex = 23
+clearTargetPickBtn.Parent = menuScroll
+Instance.new("UICorner", clearTargetPickBtn).CornerRadius = UDim.new(0, 7)
+
+local recoverWalkBtn = Instance.new("TextButton")
+recoverWalkBtn.Name = randomName("RecoverWalk")
+recoverWalkBtn.Size = UDim2.new(0.32, -8, 0, 28)
+recoverWalkBtn.Position = UDim2.new(0.68, 1, 0, 756)
+recoverWalkBtn.BackgroundColor3 = Color3.fromRGB(140, 32, 32)
+recoverWalkBtn.Text = "🚶 กู้เดิน"
+recoverWalkBtn.TextColor3 = Color3.new(1, 1, 1)
+recoverWalkBtn.Font = Enum.Font.GothamBold
+recoverWalkBtn.TextSize = 10.5
+recoverWalkBtn.ZIndex = 23
+recoverWalkBtn.Parent = menuScroll
+Instance.new("UICorner", recoverWalkBtn).CornerRadius = UDim.new(0, 7)
+
+local selectedAutoLabel = Instance.new("TextLabel")
+selectedAutoLabel.Name = randomName("SelectedAutoLbl")
+selectedAutoLabel.Size = UDim2.new(1, -18, 0, 22)
+selectedAutoLabel.Position = UDim2.new(0, 9, 0, 788)
+selectedAutoLabel.BackgroundColor3 = Color3.fromRGB(24, 24, 24)
+selectedAutoLabel.Text = "เป้าหมายเจาะจง: ยังไม่ได้เลือก"
+selectedAutoLabel.TextColor3 = Color3.fromRGB(255, 145, 145)
+selectedAutoLabel.TextTruncate = Enum.TextTruncate.AtEnd
+selectedAutoLabel.Font = Enum.Font.GothamBold
+selectedAutoLabel.TextSize = 11
+selectedAutoLabel.ZIndex = 23
+selectedAutoLabel.Parent = menuScroll
+Instance.new("UICorner", selectedAutoLabel).CornerRadius = UDim.new(0, 6)
+
+local autoTargetListFrame = Instance.new("Frame")
+autoTargetListFrame.Name = randomName("AutoTargetList")
+autoTargetListFrame.Size = UDim2.new(1, -18, 0, 34)
+autoTargetListFrame.Position = UDim2.new(0, 9, 0, 814)
+autoTargetListFrame.BackgroundTransparency = 1
+autoTargetListFrame.ZIndex = 22
+autoTargetListFrame.Parent = menuScroll
+
+pcall(function()
+	local function isOppositeSide(target)
+		if target == player then return false end
+		if player.Team and target.Team then
+			return target.Team ~= player.Team
+		elseif player.TeamColor and target.TeamColor and player.Neutral == false and target.Neutral == false then
+			return target.TeamColor ~= player.TeamColor
+		end
+		return true
+	end
+
+	local detachedButtons = {}
+	local detachedStates = {}
+	local detachedOptionButtons = {}
+	local nextDetachedSlot = 0
+
+	-- ระบบ Keybind สำหรับคอม
+	local keybinds = {} -- key = "KeyCodeName"
+	local keybindButtons = {}
+	local keybindActions = {}
+	local listeningKey = nil
+
+	local function refreshKeybindButtons()
+		for key, btn in pairs(keybindButtons) do
+			if listeningKey == key then
+				btn.Text = "..."
+				btn.BackgroundColor3 = Color3.fromRGB(210, 120, 20)
+				btn.TextColor3 = Color3.new(1, 1, 1)
+			elseif keybinds[key] and keybinds[key] ~= "" then
+				btn.Text = "[" .. keybinds[key] .. "]"
+				btn.BackgroundColor3 = Color3.fromRGB(50, 35, 70)
+				btn.TextColor3 = Color3.fromRGB(255, 230, 140)
+			else
+				btn.Text = "[-]"
+				btn.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+				btn.TextColor3 = Color3.fromRGB(185, 185, 200)
+			end
+		end
+	end
+
+	local function bindKeybindButton(key, btn, actionFn)
+		if not btn then return end
+		keybindButtons[key] = btn
+		keybindActions[key] = actionFn
+		refreshKeybindButtons()
+
+		btn.MouseButton1Click:Connect(function()
+			if listeningKey == key then
+				listeningKey = nil
+				titleText.Text = HUB_TITLE .. " • พร้อม"
+			else
+				listeningKey = key
+				titleText.Text = HUB_TITLE .. " • กดปุ่มบนคีย์บอร์ด..."
+			end
+			refreshKeybindButtons()
+		end)
+	end
+
+	local function clearAllKeybinds()
+		listeningKey = nil
+		table.clear(keybinds)
+		titleText.Text = HUB_TITLE .. " • ล้างปุ่มแล้ว"
+		refreshKeybindButtons()
+	end
+
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+		if listeningKey then
+			local targetKey = listeningKey
+			listeningKey = nil
+			if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then
+				keybinds[targetKey] = nil
+				titleText.Text = HUB_TITLE .. " • ยกเลิกปุ่มแล้ว"
+			else
+				local codeName = input.KeyCode.Name
+				-- ป้องกันปุ่มซ้ำกับฟีเจอร์อื่น
+				for k, v in pairs(keybinds) do
+					if k ~= targetKey and v == codeName then
+						keybinds[k] = nil
+					end
+				end
+				keybinds[targetKey] = codeName
+				titleText.Text = HUB_TITLE .. " • ผูกปุ่ม " .. codeName
+			end
+			refreshKeybindButtons()
+			return
+		end
+
+		if gameProcessed or UserInputService:GetFocusedTextBox() ~= nil then return end
+
+		local pressedName = input.KeyCode.Name
+		for key, boundName in pairs(keybinds) do
+			if boundName == pressedName and keybindActions[key] then
+				pcall(keybindActions[key])
+				break
+			end
+		end
+	end)
+
+	local function attachDragToButton(btn, onTap)
+		local dragging = false
+		local dragInput = nil
+		local dragStart = nil
+		local startPos = nil
+		local moved = false
+
+		btn.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				dragInput = input
+				moved = false
+				dragStart = input.Position
+				startPos = btn.Position
+
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						if input == dragInput then
+							dragging = false
+							dragInput = nil
+						end
+					end
+				end)
+			end
+		end)
+
+		UserInputService.InputChanged:Connect(function(input)
+			if dragging and input == dragInput then
+				if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+					local delta = input.Position - dragStart
+					if delta.Magnitude > 6 then
+						moved = true
+					end
+					btn.Position = UDim2.new(
+						startPos.X.Scale,
+						startPos.X.Offset + delta.X,
+						startPos.Y.Scale,
+						startPos.Y.Offset + delta.Y
+					)
+				end
+			end
+		end)
+
+		btn.MouseButton1Click:Connect(function()
+			if moved then
+				moved = false
+				return
+			end
+			if onTap then
+				onTap()
+			end
+		end)
+	end
+
+	local function createDetachedFloatButton(key, labelText, onTap)
+		if detachedButtons[key] then return detachedButtons[key] end
+		local slot = nextDetachedSlot
+		nextDetachedSlot += 1
+
+		local col = slot % 2
+		local row = math.floor(slot / 2)
+		local xScale = 0.56 + (col * 0.14)
+		local yScale = 0.18 + (row * 0.095)
+
+		local pBtn = Instance.new("TextButton")
+		pBtn.Name = randomName("Float_" .. key)
+		pBtn.Size = UDim2.new(0, 86, 0, 36)
+		pBtn.Position = UDim2.new(xScale, 0, yScale, 0)
+		pBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 24)
+		pBtn.Text = labelText
+		pBtn.TextColor3 = Color3.new(1, 1, 1)
+		pBtn.TextTruncate = Enum.TextTruncate.AtEnd
+		pBtn.Font = Enum.Font.GothamBold
+		pBtn.TextSize = 11
+		pBtn.Visible = false
+		pBtn.Active = true
+		pBtn.ZIndex = 27
+		pBtn.Parent = screenGui
+		Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 8)
+
+		local pStroke = Instance.new("UIStroke", pBtn)
+		pStroke.Color = Color3.fromRGB(220, 40, 40)
+		pStroke.Thickness = 1.6
+
+		local pIcon = Instance.new("ImageLabel")
+		pIcon.Size = UDim2.new(0, 14, 0, 14)
+		pIcon.Position = UDim2.new(0, 5, 0.5, -7)
+		pIcon.BackgroundTransparency = 1
+		pIcon.ScaleType = Enum.ScaleType.Crop
+		pIcon.ZIndex = 28
+		pIcon.Parent = pBtn
+		Instance.new("UICorner", pIcon).CornerRadius = UDim.new(1, 0)
+		applyImageToTarget(pIcon)
+
+		attachDragToButton(pBtn, onTap)
+		detachedButtons[key] = pBtn
+		return pBtn
+	end
+
+	local function syncDetachedButtonVisibility(key)
+		local pBtn = detachedButtons[key]
+		if not pBtn then return end
+		local enabled = (detachedStates[key] == true)
+		pBtn.Visible = enabled
+		local optionBtn = detachedOptionButtons[key]
+		if optionBtn then
+			if enabled then
+				optionBtn.Text = "✓ ปุ่ม"
+				optionBtn.BackgroundColor3 = Color3.fromRGB(185, 35, 35)
+				optionBtn.TextColor3 = Color3.new(1, 1, 1)
+			else
+				optionBtn.Text = "+ ปุ่ม"
+				optionBtn.BackgroundColor3 = Color3.fromRGB(48, 22, 22)
+				optionBtn.TextColor3 = Color3.fromRGB(255, 185, 185)
+			end
+		end
+	end
+
+	local function setDetachedOptionState(key, enabled)
+		detachedStates[key] = (enabled == true)
+		syncDetachedButtonVisibility(key)
+	end
+
+	local function bindDetachedOption(key, optionBtn, shortTitle, onTap)
+		if not optionBtn then return end
+		detachedStates[key] = false
+		detachedOptionButtons[key] = optionBtn
+		createDetachedFloatButton(key, shortTitle, onTap)
+
+		optionBtn.MouseButton1Click:Connect(function()
+			setDetachedOptionState(key, not detachedStates[key])
+		end)
+	end
+
+	local function setFloatButtonActiveVisual(key, activeText, idleText, isActive)
+		local pBtn = detachedButtons[key]
+		if not pBtn then return end
+		pBtn.Text = isActive and activeText or idleText
+		pBtn.BackgroundColor3 = isActive and Color3.fromRGB(200, 40, 40) or Color3.fromRGB(24, 24, 24)
+	end
+
+	local NORMAL_SPEED = 16
+	local speedEnabled = false
+	local fastSpeed = 150
+	local flying = false
+	local flyHitSelectedEnabled = false
+	local flyHitAllEnabled = false
+
+	local function turnTowardJoystick(hrp, moveDir, alpha)
+		if not hrp or not hrp.Parent or not moveDir then return end
+		local flatDir = Vector3.new(moveDir.X, 0, moveDir.Z)
+		if flatDir.Magnitude > 0.02 then
+			local targetLook = hrp.Position + flatDir.Unit
+			local desired = CFrame.lookAt(hrp.Position, targetLook)
+			hrp.CFrame = hrp.CFrame:Lerp(desired, alpha or 0.35)
+		end
+	end
+
+	local function releasePointerInput()
+		local cam = getCam()
+		if VirtualInputManager and cam then
+			pcall(function()
+				local vp = cam.ViewportSize
+				VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 1)
+			end)
+		end
+	end
+
+	local function cleanCharacterMovers(char)
+		if not char then return end
+		for _, desc in ipairs(char:GetDescendants()) do
+			if desc:IsA("BodyGyro") or desc:IsA("BodyVelocity") or desc:IsA("LinearVelocity") or desc:IsA("BodyPosition") or desc:IsA("AlignPosition") or desc:IsA("AlignOrientation") then
+				pcall(function()
+					desc:Destroy()
+				end)
+			end
+		end
+	end
+
+	local function recoverMovementState()
+		releasePointerInput()
+		local char = player.Character
+		if not char then return end
+
+		cleanCharacterMovers(char)
+
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+
+		if hrp then
+			pcall(function()
+				hrp.Anchored = false
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+
+		if hum then
+			pcall(function()
+				hum.PlatformStand = false
+				hum.Sit = false
+				hum.AutoRotate = true
+				hum.WalkSpeed = speedEnabled and fastSpeed or NORMAL_SPEED
+				if hum:GetState() == Enum.HumanoidStateType.PlatformStanding
+					or hum:GetState() == Enum.HumanoidStateType.Seated
+					or hum:GetState() == Enum.HumanoidStateType.Ragdoll
+					or hum:GetState() == Enum.HumanoidStateType.FallingDown then
+					hum:ChangeState(Enum.HumanoidStateType.Running)
+				end
+			end)
+		end
+	end
+
+	RunService.RenderStepped:Connect(function()
+		if flyHitSelectedEnabled or flyHitAllEnabled then return end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hum and hrp and hum.Health > 0 and hum.MoveDirection.Magnitude > 0.02 then
+			turnTowardJoystick(hrp, hum.MoveDirection, 0.35)
+		end
+	end)
+
+	local fovRadius = 140
+	local MIN_FOV, MAX_FOV, FOV_STEP = 20, 500, 10
+
+	local fovCircle = Instance.new("Frame")
+	fovCircle.Name = randomName("FovRing")
+	fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+	fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+	fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
+	fovCircle.BackgroundTransparency = 1
+	fovCircle.Visible = false
+	fovCircle.ZIndex = 15
+	fovCircle.Parent = screenGui
+
+	Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(1, 0)
+	local fovStroke = Instance.new("UIStroke", fovCircle)
+	fovStroke.Color = Color3.fromRGB(255, 65, 65)
+	fovStroke.Thickness = 2
+
+	local function setFOVValue(newVal)
+		fovRadius = math.clamp(math.floor(newVal), MIN_FOV, MAX_FOV)
+		fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
+		fovBox.Text = tostring(fovRadius)
+	end
+
+	fovMinus.MouseButton1Click:Connect(function() setFOVValue(fovRadius - FOV_STEP) end)
+	fovPlus.MouseButton1Click:Connect(function() setFOVValue(fovRadius + FOV_STEP) end)
+	fovBox.FocusLost:Connect(function()
+		local num = tonumber(fovBox.Text)
+		if num then setFOVValue(num) else fovBox.Text = tostring(fovRadius) end
+	end)
+
+	local flySpeed = 180
+	local MIN_FLY, MAX_FLY, FLY_STEP = 10, 2000, 10
+	local bodyGyro, bodyVelocity, flyConn
+
+	local function setFlySpeedValue(newVal)
+		flySpeed = math.clamp(math.floor(newVal), MIN_FLY, MAX_FLY)
+		flySpeedBox.Text = tostring(flySpeed)
+	end
+
+	flySpeedMinus.MouseButton1Click:Connect(function() setFlySpeedValue(flySpeed - FLY_STEP) end)
+	flySpeedPlus.MouseButton1Click:Connect(function() setFlySpeedValue(flySpeed + FLY_STEP) end)
+	flySpeedBox.FocusLost:Connect(function()
+		local num = tonumber(flySpeedBox.Text)
+		if num then setFlySpeedValue(num) else flySpeedBox.Text = tostring(flySpeed) end
+	end)
+
+	local function stopFly()
+		flying = false
+		flyBtn.Text = "✈️ บินเร็ว: ปิด"
+		flyBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("fly", "บิน: เปิด", "บิน", false)
+		if flyConn then flyConn:Disconnect() flyConn = nil end
+		if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+		if bodyVelocity then bodyVelocity:Destroy() bodyVelocity = nil end
+		recoverMovementState()
+	end
+
+	local function startFly()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local cam = getCam()
+		if not hrp or not hum or not cam then return end
+
+		flying = true
+		flyBtn.Text = "✈️ บินเร็ว: เปิด"
+		flyBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("fly", "บิน: เปิด", "บิน", true)
+		hum.PlatformStand = true
+
+		bodyGyro = Instance.new("BodyGyro", hrp)
+		bodyGyro.P = 9e4
+		bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+		bodyGyro.CFrame = hrp.CFrame
+
+		bodyVelocity = Instance.new("BodyVelocity", hrp)
+		bodyVelocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		bodyVelocity.Velocity = Vector3.zero
+
+		flyConn = RunService.RenderStepped:Connect(function()
+			local activeCam = getCam()
+			if not flying or not hrp.Parent or not hum.Parent or not activeCam then
+				stopFly()
+				return
+			end
+			local moveDir = hum.MoveDirection
+			local flyDir = Vector3.zero
+			if moveDir.Magnitude > 0 then
+				local forward = activeCam.CFrame.LookVector
+				local right = activeCam.CFrame.RightVector
+				local forwardAmt = moveDir:Dot(Vector3.new(forward.X, 0, forward.Z).Unit)
+				local rightAmt = moveDir:Dot(Vector3.new(right.X, 0, right.Z).Unit)
+				flyDir = (forward * forwardAmt) + (right * rightAmt)
+			end
+			bodyVelocity.Velocity = (flyDir.Magnitude > 0) and (flyDir.Unit * flySpeed) or Vector3.zero
+			bodyGyro.CFrame = activeCam.CFrame
+		end)
+	end
+
+	local function toggleFly()
+		if flying then stopFly() else startFly() end
+	end
+
+	flyBtn.MouseButton1Click:Connect(toggleFly)
+	player.CharacterAdded:Connect(stopFly)
+	bindDetachedOption("fly", flyDetachBtn, "บิน", toggleFly)
+	bindKeybindButton("fly", flyKeyBtn, toggleFly)
+
+	local espEnabled = false
+	local espObjects = {}
+	local espUpdateConn = nil
+
+	local function clearESPForPlayer(target)
+		if espObjects[target] then
+			for _, obj in ipairs(espObjects[target].items or {}) do
+				if obj and obj.Parent then obj:Destroy() end
+			end
+			espObjects[target] = nil
+		end
+	end
+
+	local function applyESP(target)
+		if target == player or not espEnabled then return end
+		local char = target.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not root then return end
+		clearESPForPlayer(target)
+		local created = {}
+
+		local boxPart = Instance.new("Part")
+		boxPart.Name = randomName("Box")
+		boxPart.Size = Vector3.new(4.2, 5.6, 2.6)
+		boxPart.Transparency = 1
+		boxPart.Anchored = true
+		boxPart.CanCollide = false
+		boxPart.CastShadow = false
+		boxPart.CFrame = root.CFrame
+		boxPart.Parent = workspace
+		table.insert(created, boxPart)
+
+		local selectionBox = Instance.new("SelectionBox")
+		selectionBox.Name = randomName("Sel")
+		selectionBox.Adornee = boxPart
+		selectionBox.Color3 = Color3.fromRGB(255, 60, 60)
+		selectionBox.LineThickness = 0.05
+		selectionBox.SurfaceTransparency = 1
+		selectionBox.Parent = boxPart
+		table.insert(created, selectionBox)
+
+		local head = char:FindFirstChild("Head") or root
+		local billboard = Instance.new("BillboardGui")
+		billboard.Name = randomName("Tag")
+		billboard.Adornee = head
+		billboard.Size = UDim2.new(0, 120, 0, 26)
+		billboard.StudsOffset = Vector3.new(0, 2.8, 0)
+		billboard.AlwaysOnTop = true
+		billboard.Parent = head
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundTransparency = 1
+		label.Text = target.DisplayName
+		label.TextColor3 = Color3.fromRGB(255, 85, 85)
+		label.TextStrokeTransparency = 0
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 13
+		label.Parent = billboard
+
+		table.insert(created, billboard)
+		espObjects[target] = { items = created, boxPart = boxPart }
+	end
+
+	local function updateAllESP()
+		if espUpdateConn then espUpdateConn:Disconnect() espUpdateConn = nil end
+		for _, target in ipairs(Players:GetPlayers()) do
+			if espEnabled then applyESP(target) else clearESPForPlayer(target) end
+		end
+		if espEnabled then
+			espUpdateConn = RunService.RenderStepped:Connect(function()
+				for target, data in pairs(espObjects) do
+					local char = target and target.Character
+					local root = char and char:FindFirstChild("HumanoidRootPart")
+					local boxPart = data and data.boxPart
+					if boxPart and boxPart.Parent and root and root.Parent then
+						boxPart.CFrame = root.CFrame
+					elseif espEnabled and target and target.Parent and char and root then
+						applyESP(target)
+					end
+				end
+			end)
+		end
+	end
+
+	local function setESPEnabled(enabled)
+		espEnabled = (enabled == true)
+		if espEnabled then
+			espBtn.Text = "👁️ มองกรอบ (ESP): เปิด"
+			espBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		else
+			espBtn.Text = "👁️ มองกรอบ (ESP): ปิด"
+			espBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		end
+		setFloatButtonActiveVisual("esp", "ESP: เปิด", "ESP", espEnabled)
+		updateAllESP()
+	end
+
+	local function toggleESP() setESPEnabled(not espEnabled) end
+	espBtn.MouseButton1Click:Connect(toggleESP)
+	bindDetachedOption("esp", espDetachBtn, "ESP", toggleESP)
+	bindKeybindButton("esp", espKeyBtn, toggleESP)
+
+	local noclipEnabled = false
+	local noclipConn = nil
+	local savedPartCollide = {}
+
+	local function restoreCharacterCollide()
+		for part, canCollideVal in pairs(savedPartCollide) do
+			if part and part.Parent and part:IsA("BasePart") then
+				pcall(function() part.CanCollide = canCollideVal end)
+			end
+		end
+		table.clear(savedPartCollide)
+	end
+
+	local function stopNoclip()
+		noclipEnabled = false
+		noclipBtn.Text = "👻 ทะลุกำแพง: ปิด"
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("noclip", "ทะลุ: เปิด", "ทะลุ", false)
+		if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+		restoreCharacterCollide()
+	end
+
+	local function startNoclip()
+		stopNoclip()
+		noclipEnabled = true
+		noclipBtn.Text = "👻 ทะลุกำแพง: เปิด"
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("noclip", "ทะลุ: เปิด", "ทะลุ", true)
+		noclipConn = RunService.Stepped:Connect(function()
+			if not noclipEnabled then return end
+			local char = player.Character
+			if not char then return end
+			for _, desc in ipairs(char:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					if savedPartCollide[desc] == nil then savedPartCollide[desc] = desc.CanCollide end
+					desc.CanCollide = false
+				end
+			end
+		end)
+	end
+
+	local function toggleNoclip() if noclipEnabled then stopNoclip() else startNoclip() end end
+	noclipBtn.MouseButton1Click:Connect(toggleNoclip)
+	bindDetachedOption("noclip", noclipDetachBtn, "ทะลุ", toggleNoclip)
+	bindKeybindButton("noclip", noclipKeyBtn, toggleNoclip)
+
+	player.CharacterAdded:Connect(function()
+		table.clear(savedPartCollide)
+		if noclipEnabled then task.wait(0.2) startNoclip() end
+	end)
+
+	local function hookPlayer(target)
+		if target == player then return end
+		target.CharacterAdded:Connect(function()
+			task.wait(0.4)
+			if espEnabled then applyESP(target) end
+		end)
+	end
+
+	for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
+	Players.PlayerAdded:Connect(hookPlayer)
+	Players.PlayerRemoving:Connect(clearESPForPlayer)
+
+	local MIN_SPEED, MAX_SPEED, SPEED_STEP = 10, 2000, 10
+	local speedConn = nil
+
+	local function applySpeed()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = speedEnabled and fastSpeed or NORMAL_SPEED end
+	end
+
+	local function setFastSpeedValue(newVal)
+		fastSpeed = math.clamp(math.floor(newVal), MIN_SPEED, MAX_SPEED)
+		speedBox.Text = tostring(fastSpeed)
+		if speedEnabled then applySpeed() end
+	end
+
+	speedMinus.MouseButton1Click:Connect(function() setFastSpeedValue(fastSpeed - SPEED_STEP) end)
+	speedPlus.MouseButton1Click:Connect(function() setFastSpeedValue(fastSpeed + SPEED_STEP) end)
+	speedBox.FocusLost:Connect(function()
+		local num = tonumber(speedBox.Text)
+		if num then setFastSpeedValue(num) else speedBox.Text = tostring(fastSpeed) end
+	end)
+
+	local function stopSpeed()
+		speedEnabled = false
+		speedBtn.Text = "⚡ วิ่งโคตรเร็ว: ปิด"
+		speedBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("speed", "วิ่ง: เปิด", "วิ่ง", false)
+		if speedConn then speedConn:Disconnect() speedConn = nil end
+		recoverMovementState()
+	end
+
+	local function startSpeed()
+		stopSpeed()
+		speedEnabled = true
+		speedBtn.Text = "⚡ วิ่งโคตรเร็ว: เปิด"
+		speedBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("speed", "วิ่ง: เปิด", "วิ่ง", true)
+		applySpeed()
+		speedConn = RunService.Heartbeat:Connect(function()
+			if speedEnabled then
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if hum and hum.WalkSpeed ~= fastSpeed then hum.WalkSpeed = fastSpeed end
+				if hum and hrp and hum.MoveDirection.Magnitude > 0.05 then
+					local flatDir = Vector3.new(hum.MoveDirection.X, 0, hum.MoveDirection.Z)
+					if flatDir.Magnitude > 0.01 then
+						hrp.AssemblyLinearVelocity = Vector3.new(flatDir.Unit.X * fastSpeed, hrp.AssemblyLinearVelocity.Y, flatDir.Unit.Z * fastSpeed)
+					end
+				end
+			end
+		end)
+	end
+
+	local function toggleSpeed() if speedEnabled then stopSpeed() else startSpeed() end end
+	speedBtn.MouseButton1Click:Connect(toggleSpeed)
+	bindDetachedOption("speed", speedDetachBtn, "วิ่ง", toggleSpeed)
+	bindKeybindButton("speed", speedKeyBtn, toggleSpeed)
+
+	player.CharacterAdded:Connect(function()
+		task.wait(0.2)
+		if speedEnabled then applySpeed() end
+	end)
+
+	local lockModeEnabled = false
+	local aimingActive = false
+	local lockConn = nil
+	local MAX_LOCK_DISTANCE = 250
+	local SMOOTHNESS = 0.28
+
+	local function getClosestEnemyInFOV()
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local cam = getCam()
+		if not myRoot or not cam then return nil end
+
+		local viewportSize = cam.ViewportSize
+		local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
+		local bestPart = nil
+		local bestScreenDist = fovRadius
+
+		for _, target in ipairs(Players:GetPlayers()) do
+			if isOppositeSide(target) and target.Character then
+				local tHum = target.Character:FindFirstChildOfClass("Humanoid")
+				local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+				local tHead = target.Character:FindFirstChild("Head")
+				local aimPart = tHead or tRoot
+				if tHum and tHum.Health > 0 and tRoot and aimPart then
+					local worldDist = (myRoot.Position - tRoot.Position).Magnitude
+					if worldDist <= MAX_LOCK_DISTANCE then
+						local screenPos, onScreen = cam:WorldToViewportPoint(aimPart.Position)
+						if onScreen and screenPos.Z > 0 then
+							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+							if screenDist <= bestScreenDist then
+								bestScreenDist = screenDist
+								bestPart = aimPart
+							end
+						end
+					end
+				end
+			end
+		end
+		return bestPart
+	end
+
+	local function refreshLockVisual()
+		setFloatButtonActiveVisual("lock", "ล็อก: เปิด", "ล็อก", aimingActive)
+	end
+
+	local function stopAimingLoop()
+		aimingActive = false
+		refreshLockVisual()
+		if lockConn then lockConn:Disconnect() lockConn = nil end
+	end
+
+	local function startAimingLoop()
+		if lockConn then lockConn:Disconnect() lockConn = nil end
+		aimingActive = true
+		refreshLockVisual()
+		lockConn = RunService.RenderStepped:Connect(function()
+			local cam = getCam()
+			if not lockModeEnabled or not aimingActive or not cam then return end
+			local targetPart = getClosestEnemyInFOV()
+			if targetPart then
+				local camPos = cam.CFrame.Position
+				local desiredCFrame = CFrame.lookAt(camPos, targetPart.Position)
+				cam.CFrame = cam.CFrame:Lerp(desiredCFrame, SMOOTHNESS)
+			end
+		end)
+	end
+
+	local function disableLockMode()
+		lockModeEnabled = false
+		fovCircle.Visible = false
+		lockTargetBtn.Text = "🎯 ล็อกเป้า: ปิด"
+		lockTargetBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		stopAimingLoop()
+	end
+
+	local function enableLockMode()
+		lockModeEnabled = true
+		fovCircle.Visible = true
+		lockTargetBtn.Text = "🎯 ล็อกเป้า: เปิด"
+		lockTargetBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		startAimingLoop()
+	end
+
+	local function toggleLockMode() if lockModeEnabled then disableLockMode() else enableLockMode() end end
+	lockTargetBtn.MouseButton1Click:Connect(toggleLockMode)
+	bindDetachedOption("lock", lockDetachBtn, "ล็อก", toggleLockMode)
+	bindKeybindButton("lock", lockKeyBtn, toggleLockMode)
+
+	local autoDashEnabled = false
+	local dashConn = nil
+	local NO_CD_DASH_SPEED = 320
+	local activeDashLV = nil
+	local activeDashAtt = nil
+
+	local function clearNoCooldownDash()
+		if dashConn then dashConn:Disconnect() dashConn = nil end
+		if activeDashLV and activeDashLV.Parent then activeDashLV:Destroy() end
+		if activeDashAtt and activeDashAtt.Parent then activeDashAtt:Destroy() end
+		activeDashLV = nil
+		activeDashAtt = nil
+	end
+
+	local function ensureDashMover(hrp)
+		if not hrp or not hrp.Parent then return nil end
+		if activeDashAtt and activeDashAtt.Parent ~= hrp then clearNoCooldownDash() end
+		if not activeDashAtt or not activeDashAtt.Parent then
+			activeDashAtt = Instance.new("Attachment")
+			activeDashAtt.Name = randomName("DashAtt")
+			activeDashAtt.Parent = hrp
+		end
+		if not activeDashLV or not activeDashLV.Parent then
+			activeDashLV = Instance.new("LinearVelocity")
+			activeDashLV.Name = randomName("DashLV")
+			activeDashLV.Attachment0 = activeDashAtt
+			activeDashLV.MaxForce = 500000
+			activeDashLV.VectorVelocity = Vector3.zero
+			activeDashLV.Parent = hrp
+		end
+		return activeDashLV
+	end
+
+	local function stopAutoDash()
+		autoDashEnabled = false
+		autoDashBtn.Text = "💨 แดชโคตรเร็ว: ปิด"
+		autoDashBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("dash", "แดช: เปิด", "แดช", false)
+		clearNoCooldownDash()
+		recoverMovementState()
+	end
+
+	local function startAutoDash()
+		stopAutoDash()
+		autoDashEnabled = true
+		autoDashBtn.Text = "💨 แดชโคตรเร็ว: เปิด"
+		autoDashBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("dash", "แดช: เปิด", "แดช", true)
+		dashConn = RunService.RenderStepped:Connect(function()
+			if not autoDashEnabled then return end
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not hrp or not hum or hum.PlatformStand then
+				if activeDashLV then activeDashLV.VectorVelocity = Vector3.zero end
+				return
+			end
+			local lv = ensureDashMover(hrp)
+			if not lv then return end
+			local moveDir = hum.MoveDirection
+			local flatDir = Vector3.new(moveDir.X, 0, moveDir.Z)
+			if flatDir.Magnitude > 0.05 then
+				lv.VectorVelocity = flatDir.Unit * NO_CD_DASH_SPEED
+			else
+				local look = hrp.CFrame.LookVector
+				local flatLook = Vector3.new(look.X, 0, look.Z)
+				lv.VectorVelocity = (flatLook.Magnitude > 0.05) and (flatLook.Unit * NO_CD_DASH_SPEED) or Vector3.zero
+			end
+		end)
+	end
+
+	local function toggleAutoDash() if autoDashEnabled then stopAutoDash() else startAutoDash() end end
+	autoDashBtn.MouseButton1Click:Connect(toggleAutoDash)
+	bindDetachedOption("dash", dashDetachBtn, "แดช", toggleAutoDash)
+	bindKeybindButton("dash", dashKeyBtn, toggleAutoDash)
+
+	player.CharacterAdded:Connect(function()
+		if autoDashEnabled then stopAutoDash() end
+	end)
+
+	local antiStatusEnabled = false
+	local antiStatusConn = nil
+
+	local function stopAntiStatus()
+		antiStatusEnabled = false
+		antiStatusBtn.Text = "🔰 กันสถานะ: ปิด"
+		antiStatusBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("antistatus", "กันสถานะ: เปิด", "กันสถานะ", false)
+		if antiStatusConn then antiStatusConn:Disconnect() antiStatusConn = nil end
+	end
+
+	local function startAntiStatus()
+		stopAntiStatus()
+		antiStatusEnabled = true
+		antiStatusBtn.Text = "🔰 กันสถานะ: เปิด"
+		antiStatusBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("antistatus", "กันสถานะ: เปิด", "กันสถานะ", true)
+		antiStatusConn = RunService.Heartbeat:Connect(function()
+			if not antiStatusEnabled then return end
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hum then
+				if not flying and not flyHitSelectedEnabled and not flyHitAllEnabled then hum.PlatformStand = false end
+				hum.Sit = false
+				hum.AutoRotate = true
+				if hum:GetState() == Enum.HumanoidStateType.Ragdoll or hum:GetState() == Enum.HumanoidStateType.FallingDown then
+					hum:ChangeState(Enum.HumanoidStateType.Running)
+				end
+			end
+			if hrp and not flying and not flyHitSelectedEnabled and not flyHitAllEnabled then hrp.Anchored = false end
+		end)
+	end
+
+	local function toggleAntiStatus() if antiStatusEnabled then stopAntiStatus() else startAntiStatus() end end
+	antiStatusBtn.MouseButton1Click:Connect(toggleAntiStatus)
+	bindDetachedOption("antistatus", antiStatusDetachBtn, "กันสถานะ", toggleAntiStatus)
+	bindKeybindButton("antistatus", antiStatusKeyBtn, toggleAntiStatus)
+
+	local hittingActive = false
+	local hitThread = nil
+	local HIT_INTERVAL = 0.08
+
+	local function triggerToolOrClick()
+		local char = player.Character
+		if char then
+			local tool = char:FindFirstChildOfClass("Tool")
+			if tool and typeof(tool.Activate) == "function" then
+				pcall(function() tool:Activate() end)
+			end
+		end
+		local cam = getCam()
+		if VirtualInputManager and cam then
+			local vp = cam.ViewportSize
+			local cx, cy = vp.X * 0.5, vp.Y * 0.5
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+				task.wait(0.015)
+				VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+			end)
+		end
+	end
+
+	local function stopHittingLoop()
+		hittingActive = false
+		autoHitMenuBtn.Text = "⚔️ ตีรัว: ปิด"
+		autoHitMenuBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("hit", "ตีรัว: เปิด", "ตีรัว", false)
+		if hitThread then pcall(function() task.cancel(hitThread) end) hitThread = nil end
+		if not flying and not flyHitSelectedEnabled and not flyHitAllEnabled then recoverMovementState() else releasePointerInput() end
+	end
+
+	local function startHittingLoop()
+		stopHittingLoop()
+		hittingActive = true
+		autoHitMenuBtn.Text = "⚔️ ตีรัว: เปิด"
+		autoHitMenuBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		setFloatButtonActiveVisual("hit", "ตีรัว: เปิด", "ตีรัว", true)
+		hitThread = task.spawn(function()
+			while hittingActive do
+				triggerToolOrClick()
+				task.wait(HIT_INTERVAL)
+			end
+		end)
+	end
+
+	local function toggleHitting() if hittingActive then stopHittingLoop() else startHittingLoop() end end
+	autoHitMenuBtn.MouseButton1Click:Connect(toggleHitting)
+	bindDetachedOption("hit", hitDetachBtn, "ตีรัว", toggleHitting)
+	bindKeybindButton("hit", hitKeyBtn, toggleHitting)
+
+	local safeGuardEnabled = false
+	local function setSafeGuardEnabled(enabled)
+		safeGuardEnabled = (enabled == true)
+		if safeGuardEnabled then
+			antiBanBtn.Text = "🛡️ กันเตะ/เซฟ: เปิด"
+			antiBanBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+		else
+			antiBanBtn.Text = "🛡️ กันเตะ/เซฟ: ปิด"
+			antiBanBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		end
+		setFloatButtonActiveVisual("antiban", "กันเตะ: เปิด", "กันเตะ", safeGuardEnabled)
+	end
+
+	local function toggleSafeGuard() setSafeGuardEnabled(not safeGuardEnabled) end
+	antiBanBtn.MouseButton1Click:Connect(toggleSafeGuard)
+	bindDetachedOption("antiban", antiBanDetachBtn, "กันเตะ", toggleSafeGuard)
+	bindKeybindButton("antiban", antiBanKeyBtn, toggleSafeGuard)
+
+	local nearSearchRange = 120
+	local MIN_RANGE, MAX_RANGE, RANGE_STEP = 15, 2000, 10
+	local autoFlySpeed = 180
+	local MIN_AUTO_FLY, MAX_AUTO_FLY, AUTO_FLY_STEP = 10, 2000, 10
+	local attackInterval = 0.15
+	local MIN_RATE, MAX_RATE, RATE_STEP = 0.03, 2.0, 0.05
+	local ATTACK_REACH = 7.5
+
+	local chosenAutoTarget = nil
+	local autoFlyConn = nil
+	local autoHitNearThread = nil
+	local afGyro, afVel
+
+	local function setNearRangeValue(newVal)
+		nearSearchRange = math.clamp(math.floor(newVal), MIN_RANGE, MAX_RANGE)
+		nearRangeBox.Text = tostring(nearSearchRange)
+	end
+
+	nearRangeMinus.MouseButton1Click:Connect(function() setNearRangeValue(nearSearchRange - RANGE_STEP) end)
+	nearRangePlus.MouseButton1Click:Connect(function() setNearRangeValue(nearSearchRange + RANGE_STEP) end)
+	nearRangeBox.FocusLost:Connect(function()
+		local num = tonumber(nearRangeBox.Text)
+		if num then setNearRangeValue(num) else nearRangeBox.Text = tostring(nearSearchRange) end
+	end)
+
+	local function setAutoFlySpeedValue(newVal)
+		autoFlySpeed = math.clamp(math.floor(newVal), MIN_AUTO_FLY, MAX_AUTO_FLY)
+		autoFlySpeedBox.Text = tostring(autoFlySpeed)
+	end
+
+	autoFlySpeedMinus.MouseButton1Click:Connect(function() setAutoFlySpeedValue(autoFlySpeed - AUTO_FLY_STEP) end)
+	autoFlySpeedPlus.MouseButton1Click:Connect(function() setAutoFlySpeedValue(autoFlySpeed + AUTO_FLY_STEP) end)
+	autoFlySpeedBox.FocusLost:Connect(function()
+		local num = tonumber(autoFlySpeedBox.Text)
+		if num then setAutoFlySpeedValue(num) else autoFlySpeedBox.Text = tostring(autoFlySpeed) end
+	end)
+
+	local function setAttackIntervalValue(newVal)
+		attackInterval = math.clamp(math.floor((newVal + 0.005) * 100) / 100, MIN_RATE, MAX_RATE)
+		hitRateBox.Text = string.format("%.2f", attackInterval)
+	end
+
+	hitRateMinus.MouseButton1Click:Connect(function() setAttackIntervalValue(attackInterval - RATE_STEP) end)
+	hitRatePlus.MouseButton1Click:Connect(function() setAttackIntervalValue(attackInterval + RATE_STEP) end)
+	hitRateBox.FocusLost:Connect(function()
+		local num = tonumber(hitRateBox.Text)
+		if num then setAttackIntervalValue(num) else hitRateBox.Text = string.format("%.2f", attackInterval) end
+	end)
+
+	local function isValidTargetPlayer(target)
+		if not target or target == player or not target.Parent then return false end
+		local tChar = target.Character
+		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+		local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+		local ff = tChar and tChar:FindFirstChildOfClass("ForceField")
+		return (tRoot ~= nil and tHum ~= nil and tHum.Health > 0 and ff == nil)
+	end
+
+	local function getClosestOverallTarget()
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot then return nil end
+
+		local closestPlr = nil
+		local bestDist = math.huge
+
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if isValidTargetPlayer(plr) then
+				local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if tRoot then
+					local dist = (tRoot.Position - myRoot.Position).Magnitude
+					if dist < bestDist then
+						bestDist = dist
+						closestPlr = plr
+					end
+				end
+			end
+		end
+		return closestPlr
+	end
+
+	local function getActiveTarget()
+		if flyHitSelectedEnabled then
+			if isValidTargetPlayer(chosenAutoTarget) then return chosenAutoTarget end
+			return nil
+		end
+
+		if flyHitAllEnabled then
+			return getClosestOverallTarget()
+		end
+
+		return nil
+	end
+
+	local function cleanupAutoFlyMovers()
+		if afGyro then pcall(function() afGyro:Destroy() end) afGyro = nil end
+		if afVel then pcall(function() afVel:Destroy() end) afVel = nil end
+		recoverMovementState()
+	end
+
+	local function stopAllFlyModes()
+		flyHitSelectedEnabled = false
+		flyHitAllEnabled = false
+		flyHitAllBtn.Text = "⚔️ ไล่ตีทุกคน: ปิด"
+		flyHitAllBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		flyHitSelectedBtn.Text = "🎯 เจาะจงเฉพาะ: ปิด"
+		flyHitSelectedBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+		setFloatButtonActiveVisual("flyhitall", "ไล่ตี: เปิด", "ไล่ตี", false)
+		setFloatButtonActiveVisual("flyhitsel", "เจาะจง: เปิด", "เจาะจง", false)
+		if autoFlyConn then autoFlyConn:Disconnect() autoFlyConn = nil end
+		if autoHitNearThread then pcall(function() task.cancel(autoHitNearThread) end) autoHitNearThread = nil end
+		cleanupAutoFlyMovers()
+	end
+
+	local function cancelChosenTarget()
+		chosenAutoTarget = nil
+		selectedAutoLabel.Text = "เป้าหมายเจาะจง: ยังไม่ได้เลือก"
+		if flyHitSelectedEnabled then stopAllFlyModes() end
+	end
+
+	local function startAutoFlyLoop()
+		if autoFlyConn then autoFlyConn:Disconnect() autoFlyConn = nil end
+		if autoHitNearThread then pcall(function() task.cancel(autoHitNearThread) end) autoHitNearThread = nil end
+
+		autoFlyConn = RunService.RenderStepped:Connect(function()
+			if not flyHitSelectedEnabled and not flyHitAllEnabled then return end
+			local myChar = player.Character
+			local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+			local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+			if not myRoot or not myHum then return end
+
+			local targetPlr = getActiveTarget()
+			if not targetPlr or not targetPlr.Character then
+				if afVel then afVel.Velocity = Vector3.zero end
+				return
+			end
+
+			local tRoot = targetPlr.Character:FindFirstChild("HumanoidRootPart")
+			local tHum = targetPlr.Character:FindFirstChildOfClass("Humanoid")
+			if not tRoot or not tHum or tHum.Health <= 0 then
+				if afVel then afVel.Velocity = Vector3.zero end
+				return
+			end
+
+			myHum.PlatformStand = true
+			if not afGyro or afGyro.Parent ~= myRoot then
+				if afGyro then pcall(function() afGyro:Destroy() end) end
+				afGyro = Instance.new("BodyGyro", myRoot)
+				afGyro.P = 9e4
+				afGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+			end
+			if not afVel or afVel.Parent ~= myRoot then
+				if afVel then pcall(function() afVel:Destroy() end) end
+				afVel = Instance.new("BodyVelocity", myRoot)
+				afVel.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+			end
+
+			local toTarget = tRoot.Position - myRoot.Position
+			local dist = toTarget.Magnitude
+			afGyro.CFrame = CFrame.lookAt(myRoot.Position, tRoot.Position)
+			afVel.Velocity = (dist > 3.2) and (toTarget.Unit * autoFlySpeed) or Vector3.zero
+		end)
+
+		if flyHitAllEnabled then
+			autoHitNearThread = task.spawn(function()
+				while flyHitAllEnabled do
+					local myChar = player.Character
+					local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+					local targetPlr = getClosestOverallTarget()
+					local tRoot = targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
+					local tHum = targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChildOfClass("Humanoid")
+					if myRoot and tRoot and tHum and tHum.Health > 0 then
+						if (tRoot.Position - myRoot.Position).Magnitude <= ATTACK_REACH then
+							triggerToolOrClick()
+						end
+					end
+					task.wait(attackInterval)
+				end
+			end)
+		end
+	end
+
+	local function toggleFlyHitAll()
+		if flyHitAllEnabled then
+			stopAllFlyModes()
+		else
+			stopAllFlyModes()
+			flyHitAllEnabled = true
+			flyHitAllBtn.Text = "⚔️ ไล่ตีทุกคน: เปิด"
+			flyHitAllBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+			setFloatButtonActiveVisual("flyhitall", "ไล่ตี: เปิด", "ไล่ตี", true)
+			startAutoFlyLoop()
+		end
+	end
+
+	local function toggleFlyHitSelected()
+		if flyHitSelectedEnabled then
+			stopAllFlyModes()
+		else
+			stopAllFlyModes()
+			flyHitSelectedEnabled = true
+			flyHitSelectedBtn.Text = "🎯 เจาะจงเฉพาะ: เปิด"
+			flyHitSelectedBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+			setFloatButtonActiveVisual("flyhitsel", "เจาะจง: เปิด", "เจาะจง", true)
+			startAutoFlyLoop()
+		end
+	end
+
+	flyHitAllBtn.MouseButton1Click:Connect(toggleFlyHitAll)
+	flyHitSelectedBtn.MouseButton1Click:Connect(toggleFlyHitSelected)
+	bindDetachedOption("flyhitall", flyHitAllDetachBtn, "ไล่ตี", toggleFlyHitAll)
+	bindDetachedOption("flyhitsel", flyHitSelDetachBtn, "เจาะจง", toggleFlyHitSelected)
+	bindKeybindButton("flyhitall", flyHitAllKeyBtn, toggleFlyHitAll)
+	bindKeybindButton("flyhitsel", flyHitSelKeyBtn, toggleFlyHitSelected)
+
+	local function recoverAll()
+		stopAllFlyModes()
+		stopHittingLoop()
+		stopFly()
+		recoverMovementState()
+	end
+
+	recoverWalkBtn.MouseButton1Click:Connect(recoverAll)
+	clearAllKeysBtn.MouseButton1Click:Connect(clearAllKeybinds)
+
+	local refreshAutoTargetPlayerList
+	clearTargetPickBtn.MouseButton1Click:Connect(function()
+		cancelChosenTarget()
+		if refreshAutoTargetPlayerList then refreshAutoTargetPlayerList() end
+	end)
+
+	refreshAutoTargetPlayerList = function()
+		pcall(function()
+			for _, child in ipairs(autoTargetListFrame:GetChildren()) do
+				if child:IsA("GuiObject") then child:Destroy() end
+			end
+
+			local others = {}
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player then table.insert(others, plr) end
+			end
+
+			table.sort(others, function(a, b)
+				return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+			end)
+
+			if chosenAutoTarget and not table.find(others, chosenAutoTarget) then
+				chosenAutoTarget = nil
+				selectedAutoLabel.Text = "เป้าหมายเจาะจง: ยังไม่ได้เลือก"
+			end
+
+			if #others == 0 then
+				local emptyLbl = Instance.new("TextLabel")
+				emptyLbl.Size = UDim2.new(1, 0, 0, 26)
+				emptyLbl.Position = UDim2.new(0, 0, 0, 0)
+				emptyLbl.BackgroundColor3 = Color3.fromRGB(24, 24, 24)
+				emptyLbl.Text = "ไม่มีผู้เล่นอื่นในเซิร์ฟ"
+				emptyLbl.TextColor3 = Color3.fromRGB(165, 165, 165)
+				emptyLbl.Font = Enum.Font.GothamBold
+				emptyLbl.TextSize = 11
+				emptyLbl.ZIndex = 23
+				emptyLbl.Parent = autoTargetListFrame
+				Instance.new("UICorner", emptyLbl).CornerRadius = UDim.new(0, 7)
+
+				autoTargetListFrame.Size = UDim2.new(1, -18, 0, 30)
+				menuScroll.CanvasSize = UDim2.new(0, 0, 0, 850)
+				return
+			end
+
+			local rowH = 30
+			local gap = 4
+			for idx, targetPlr in ipairs(others) do
+				local y = (idx - 1) * (rowH + gap)
+				local pBtn = Instance.new("TextButton")
+				pBtn.Name = randomName("AutoPick")
+				pBtn.Size = UDim2.new(1, 0, 0, rowH)
+				pBtn.Position = UDim2.new(0, 0, 0, y)
+				local isSelected = (chosenAutoTarget == targetPlr)
+				pBtn.BackgroundColor3 = isSelected and Color3.fromRGB(175, 35, 35) or Color3.fromRGB(34, 34, 34)
+				pBtn.Text = isSelected
+					and string.format("✓ %s (กดซ้ำเพื่อยกเลิก)", targetPlr.DisplayName)
+					or string.format("🎯 %s (@%s)", targetPlr.DisplayName, targetPlr.Name)
+				pBtn.TextColor3 = Color3.new(1, 1, 1)
+				pBtn.TextTruncate = Enum.TextTruncate.AtEnd
+				pBtn.Font = Enum.Font.GothamBold
+				pBtn.TextSize = 11
+				pBtn.ZIndex = 23
+				pBtn.Parent = autoTargetListFrame
+				Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 7)
+
+				pBtn.MouseButton1Click:Connect(function()
+					if chosenAutoTarget == targetPlr then
+						cancelChosenTarget()
+					else
+						chosenAutoTarget = targetPlr
+						selectedAutoLabel.Text = "เป้าหมายเจาะจง: " .. targetPlr.DisplayName
+					end
+					refreshAutoTargetPlayerList()
+				end)
+			end
+
+			local listTotalH = (#others * (rowH + gap)) - gap + 6
+			autoTargetListFrame.Size = UDim2.new(1, -18, 0, listTotalH)
+			menuScroll.CanvasSize = UDim2.new(0, 0, 0, 814 + listTotalH + 14)
+		end)
+	end
+
+	local function flashButtonFeedback(btn, tempText, tempColor, origText, origColor)
+		task.spawn(function()
+			btn.Text = tempText
+			btn.BackgroundColor3 = tempColor
+			task.wait(1.1)
+			if btn and btn.Parent then
+				btn.Text = origText
+				btn.BackgroundColor3 = origColor
+			end
+		end)
+	end
+
+	local function buildConfigPayload()
+		local activePos = isCollapsed and expandedPos or mainFrame.Position
+		local floatsCopy = {}
+		for k, v in pairs(detachedStates) do floatsCopy[k] = (v == true) end
+		local bindsCopy = {}
+		for k, v in pairs(keybinds) do
+			if type(v) == "string" and v ~= "" then bindsCopy[k] = v end
+		end
+		return {
+			flySpeed = flySpeed,
+			fastSpeed = fastSpeed,
+			fovRadius = fovRadius,
+			nearSearchRange = nearSearchRange,
+			autoFlySpeed = autoFlySpeed,
+			attackInterval = attackInterval,
+			espEnabled = espEnabled,
+			safeGuardEnabled = safeGuardEnabled,
+			posXScale = activePos.X.Scale,
+			posXOffset = activePos.X.Offset,
+			posYScale = activePos.Y.Scale,
+			posYOffset = activePos.Y.Offset,
+			detachedStates = floatsCopy,
+			keybinds = bindsCopy,
+		}
+	end
+
+	local function applyConfigPayload(data)
+		if type(data) ~= "table" then return end
+		if tonumber(data.flySpeed) then setFlySpeedValue(tonumber(data.flySpeed)) end
+		if tonumber(data.fastSpeed) then setFastSpeedValue(tonumber(data.fastSpeed)) end
+		if tonumber(data.fovRadius) then setFOVValue(tonumber(data.fovRadius)) end
+		if tonumber(data.nearSearchRange) then setNearRangeValue(tonumber(data.nearSearchRange)) end
+		if tonumber(data.autoFlySpeed) then setAutoFlySpeedValue(tonumber(data.autoFlySpeed)) end
+		if tonumber(data.attackInterval) then setAttackIntervalValue(tonumber(data.attackInterval)) end
+		if type(data.posXScale) == "number" and type(data.posXOffset) == "number"
+			and type(data.posYScale) == "number" and type(data.posYOffset) == "number" then
+			local restoredPos = UDim2.new(data.posXScale, data.posXOffset, data.posYScale, data.posYOffset)
+			expandedPos = restoredPos
+			if not isCollapsed then mainFrame.Position = restoredPos end
+		end
+		if type(data.detachedStates) == "table" then
+			for key in pairs(detachedButtons) do
+				setDetachedOptionState(key, data.detachedStates[key] == true)
+			end
+		end
+		if type(data.keybinds) == "table" then
+			table.clear(keybinds)
+			for key in pairs(keybindButtons) do
+				if type(data.keybinds[key]) == "string" and data.keybinds[key] ~= "" then
+					keybinds[key] = data.keybinds[key]
+				end
+			end
+			refreshKeybindButtons()
+		end
+		setESPEnabled(data.espEnabled == true)
+		setSafeGuardEnabled(data.safeGuardEnabled == true)
+	end
+
+	local function saveCurrentSettings()
+		local payload = buildConfigPayload()
+		Hub.SavedSettings = payload
+		if typeof(writefile) == "function" then
+			pcall(function() writefile(SAVE_FILE_NAME, HttpService:JSONEncode(payload)) end)
+		end
+		flashButtonFeedback(saveConfigBtn, "✓ เซฟแล้ว", Color3.fromRGB(30, 145, 65), "💾 เซฟตั้งค่า", Color3.fromRGB(175, 35, 35))
+	end
+
+	local function loadSavedSettingsIfExists()
+		if type(Hub.SavedSettings) == "table" then
+			applyConfigPayload(Hub.SavedSettings)
+			return
+		end
+		if typeof(isfile) == "function" and typeof(readfile) == "function" then
+			local ok, raw = pcall(function()
+				if isfile(SAVE_FILE_NAME) then return readfile(SAVE_FILE_NAME) end
+				return nil
+			end)
+			if ok and type(raw) == "string" and raw ~= "" then
+				local decodedOk, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+				if decodedOk and type(decoded) == "table" then
+					Hub.SavedSettings = decoded
+					applyConfigPayload(decoded)
+				end
+			end
+		end
+	end
+
+	local function resetScriptToDefault()
+		stopAllFlyModes()
+		stopHittingLoop()
+		stopFly()
+		stopSpeed()
+		stopAutoDash()
+		stopNoclip()
+		stopAntiStatus()
+		disableLockMode()
+		setESPEnabled(false)
+		setSafeGuardEnabled(false)
+		cancelChosenTarget()
+		clearAllKeybinds()
+
+		for key in pairs(detachedButtons) do setDetachedOptionState(key, false) end
+
+		setFlySpeedValue(180)
+		setFastSpeedValue(150)
+		setFOVValue(140)
+		setNearRangeValue(120)
+		setAutoFlySpeedValue(180)
+		setAttackIntervalValue(0.15)
+
+		expandedPos = DEFAULT_MAIN_POS
+		setCollapsedState(false)
+		mainFrame.Position = DEFAULT_MAIN_POS
+
+		recoverMovementState()
+		refreshAutoTargetPlayerList()
+
+		flashButtonFeedback(resetDefaultBtn, "✓ คืนค่าแล้ว", Color3.fromRGB(175, 35, 35), "♻️ คืนค่าเดิม", Color3.fromRGB(45, 45, 45))
+	end
+
+	saveConfigBtn.MouseButton1Click:Connect(saveCurrentSettings)
+	resetDefaultBtn.MouseButton1Click:Connect(resetScriptToDefault)
+	refreshAutoTargetBtn.MouseButton1Click:Connect(function() refreshAutoTargetPlayerList() end)
+
+	Players.PlayerAdded:Connect(function()
+		task.wait(0.2)
+		refreshAutoTargetPlayerList()
+	end)
+
+	Players.PlayerRemoving:Connect(function(remPlr)
+		if remPlr == chosenAutoTarget then cancelChosenTarget() end
+		task.wait(0.1)
+		refreshAutoTargetPlayerList()
+	end)
+
+	player.CharacterAdded:Connect(function()
+		stopAllFlyModes()
+		recoverMovementState()
+	end)
+
+	task.defer(function()
+		refreshAutoTargetPlayerList()
+		loadSavedSettingsIfExists()
+	end)
+end)
